@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "fastembed>=0.10.0",
+    "ollama>=0.6.5",
     "psycopg[binary]>=3.3.11",
     "python-dotenv>=1.2.5",
 ]
