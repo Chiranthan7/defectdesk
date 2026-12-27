@@ -14,7 +14,8 @@ NUMBER = r"(?<![0-9A-Z])(\d{2})[ -]?V[ -]?(\d{3})(?:[ -]?000)?(?!\d)"
 RECALL_NUMBER = re.compile(NUMBER, re.IGNORECASE)
 # The same, plus the part name behind it: 19V188000 (Suspension)
 ANSWER = re.compile(NUMBER + r"\s*(?:\([^)]{0,80}\))?", re.IGNORECASE)
-
+# Owners who only wait for parts describe no problem, so nobody could answer
+NO_PROBLEM = re.compile(r"not (?:yet )?(?:experienced|had) (?:a|any) failure|not experienced", re.IGNORECASE)
 
 def hide_answer(text):
     return " ".join(ANSWER.sub(" ", text).split())
@@ -28,6 +29,7 @@ with connect() as conn:
     ).fetchall()
 
 questions = []
+
 used = Counter()
 for complaint_id, make, family, year, received, text in complaints:
     named = {a + "V" + b for a, b in RECALL_NUMBER.findall(text)}
@@ -40,6 +42,8 @@ for complaint_id, make, family, year, received, text in complaints:
 
     split = "tune" if received.year < 2025 else "final"
     question = hide_answer(text)
+    if NO_PROBLEM.search(question):
+        continue
     if len(question) < MIN_LENGTH or used[recall_id, split] >= MAX_PER_RECALL:
         continue
     used[recall_id, split] += 1

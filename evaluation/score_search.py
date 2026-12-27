@@ -3,9 +3,9 @@
 import csv
 
 from defectdesk.db import connect
-from defectdesk.search import keyword_search
+from defectdesk.search import hybrid_search, keyword_search, vector_search
 
-METHODS = {"keyword": keyword_search}
+METHODS = {"keyword": keyword_search, "vector": vector_search, "hybrid": hybrid_search}
 
 with open("data/questions.csv", newline="", encoding="utf-8") as f:
     questions = [q for q in csv.DictReader(f) if q["split"] == "tune"]
