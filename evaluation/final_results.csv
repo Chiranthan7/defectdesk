@@ -1,0 +1,13 @@
+test,method,measure,value
+Search,Keyword,Right recall first,0.546
+Search,Vector,Right recall first,0.532
+Search,Hybrid,Right recall first,0.563
+Search,Keyword,In the top 3,0.822
+Search,Vector,In the top 3,0.820
+Search,Hybrid,In the top 3,0.830
+Complete check,All questions,Right defect first,0.714
+Complete check,Strong match,Right defect first,0.993
+Complete check,Possible matches,Right defect first,0.638
+Complete check,All questions,In the top 3,0.940
+Complete check,Strong match,In the top 3,1.000
+Complete check,Possible matches,In the top 3,0.920
