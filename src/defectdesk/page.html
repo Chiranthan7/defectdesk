@@ -28,6 +28,8 @@
   .recall { margin-bottom: 14px; }
   .recall h3 { margin: 0 0 2px; font-size: 18px; }
   .recall dl { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 6px 14px; margin: 12px 0 16px; }
+  .ai { border-left: 5px solid var(--blue); }
+  .ai h3 { margin-bottom: 8px; }
   .recall > p:first-child { margin-top: 0; }
   summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
   dt { font-weight: 600; } dd { margin: 0; }
@@ -145,6 +147,8 @@ function show(result, problem) {
   add(level, "h2", title);
   add(level, "p", text);
 
+  explain(box, problem);
+
   // A strong match shows one recall, possible matches show all, the rest can be opened
   const open = { "strong match": 1, "possible matches": 3, "no known recall": 0 }[result.level];
   result.recalls.slice(0, open).forEach((recall) => showRecall(box, recall, problem, result.level));
@@ -163,6 +167,29 @@ function show(result, problem) {
   note.id = "note";
   note.rows = 2;
   add(end, "button", "Nothing fits", "plain").onclick = () => decide(problem, result.level, "nothing fits", null);
+}
+
+// The result is already on the page. The explanation follows when the local AI model is ready
+async function explain(box, problem) {
+  const card = add(box, "section", "", "recall ai");
+  add(card, "h3", "Explanation by the AI");
+  const status = add(card, "p", "The AI is reading the recalls. This can take a minute …", "meta");
+  try {
+    const draft = await ask("/explain", problem);
+    status.remove();
+    add(card, "p", draft.answer || "The AI could not write a reliable explanation. Please compare the recalls yourself.");
+    if (draft.similar_complaints) {
+      const { words, total, last_12_months: recent } = draft.similar_complaints;
+      add(card, "p", `Similar complaints about “${words}”: ${total} in total, ${recent} in the last 12 months.`);
+    }
+    const more = add(card, "details");
+    add(more, "summary", "What the AI did");
+    const list = add(more, "ol");
+    draft.steps.forEach((step) => add(list, "li", step));
+    add(card, "p", "Written by a language model. It can be wrong, so compare it with the recall text.", "meta");
+  } catch {
+    status.textContent = "The AI explanation is not available right now. The search result above still counts.";
+  }
 }
 
 async function decide(problem, level, decision, recallId) {

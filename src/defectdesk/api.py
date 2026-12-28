@@ -5,8 +5,10 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
+from ollama import ResponseError
 from pydantic import BaseModel, Field
 
+from defectdesk.agent import run_agent
 from defectdesk.areas import AREAS
 from defectdesk.cars import list_brands, list_families, list_years
 from defectdesk.cases import save_case
@@ -78,6 +80,15 @@ def check(problem: Problem, conn=Depends(database)):
     result = check_problem(conn, problem.make, problem.family, problem.year, problem.problem, problem.areas)
     recalls = [{**read_recall(conn, r["id"]), "same_area": r["same_area"]} for r in result["recalls"]]
     return {"level": result["level"], "recalls": recalls}
+
+
+@app.post("/explain")
+def explain(problem: Problem, conn=Depends(database)):
+    """Let the agent choose its tools and explain the result. This can take a while."""
+    try:
+        return run_agent(conn, problem.make, problem.family, problem.year, problem.problem, problem.areas)
+    except (ConnectionError, ResponseError) as error:
+        raise HTTPException(status_code=503, detail="The language model is not running.") from error
 
 
 @app.post("/cases", status_code=201)

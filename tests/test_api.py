@@ -2,6 +2,7 @@
 
 from fastapi.testclient import TestClient
 
+from defectdesk import agent, api
 from defectdesk.api import app
 from defectdesk.cases import mask
 
@@ -75,3 +76,31 @@ def test_case_needs_an_existing_recall():
 def test_private_details_are_hidden():
     text = mask("Call +49 5121 883456 or max@example.de, car WVWZZZ1KZAW123456")
     assert text == "Call [PHONE] or [EMAIL], car [VIN]"
+
+
+PROBLEM = {**GOLF, "areas": ["Suspension"], "problem": "Thumping sound from the rear, one side sits lower."}
+
+
+def test_agent_uses_a_tool_and_then_answers(monkeypatch):
+    answers = [
+        {"action": "similar_complaints", "recall_id": "none", "search_words": "coil spring", "answer": ""},
+        {"action": "finish", "recall_id": "19V188000", "search_words": "", "answer": "Recall 19V188000 fits best."},
+    ]
+    monkeypatch.setattr(agent, "ask_model", lambda *_: answers.pop(0))
+    draft = client.post("/explain", json=PROBLEM).json()
+    assert draft["similar_complaints"]["total"] == 41
+    assert draft["answer"] == "Recall 19V188000 fits best."
+
+
+def test_agent_must_not_invent_a_recall(monkeypatch):
+    invented = {"action": "finish", "recall_id": "none", "search_words": "", "answer": "Recall 99V999000 fits."}
+    monkeypatch.setattr(agent, "ask_model", lambda *_: invented)
+    assert client.post("/explain", json=PROBLEM).json()["answer"] == ""
+
+
+def test_page_still_works_without_the_language_model(monkeypatch):
+    def not_running(*_):
+        raise ConnectionError
+
+    monkeypatch.setattr(api, "run_agent", not_running)
+    assert client.post("/explain", json=PROBLEM).status_code == 503
