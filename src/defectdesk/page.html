@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DefectDesk</title>
+<style>
+  :root { --ink: #14212b; --soft: #54636e; --line: #d3dbe0; --back: #f4f6f7; --blue: #0b5a8a; --green: #17693f; --amber: #8a5200; --red: #a92a1c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--back); }
+  header { background: var(--ink); color: #fff; padding: 18px max(4vw, 16px); }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 2px 0 0; color: #c5d1d9; }
+  main { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 32px; max-width: 1240px; margin: 0 auto; padding: 28px max(4vw, 16px); align-items: start; }
+  form, .recall, .empty { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 20px; }
+  label { display: block; font-weight: 600; margin: 0 0 4px; }
+  .hint { font-weight: 400; color: var(--soft); }
+  select, textarea { width: 100%; font: inherit; color: inherit; padding: 10px; border: 1px solid #93a1ab; border-radius: 6px; background: #fff; margin-bottom: 16px; }
+  textarea { resize: vertical; }
+  button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 18px; border-radius: 6px; border: 1px solid var(--blue); background: var(--blue); color: #fff; cursor: pointer; }
+  button.plain { background: #fff; color: var(--blue); }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid #f0a020; outline-offset: 2px; }
+  .level { border-radius: 8px; color: #fff; padding: 16px 20px; margin-bottom: 16px; }
+  .level h2 { margin: 0; font-size: 21px; }
+  .level p { margin: 4px 0 0; }
+  .strong { background: var(--green); } .possible { background: var(--amber); } .none { background: var(--soft); }
+  .recall { margin-bottom: 14px; }
+  .recall h3 { margin: 0 0 2px; font-size: 18px; }
+  .recall dl { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 6px 14px; margin: 12px 0 16px; }
+  .recall > p:first-child { margin-top: 0; }
+  summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
+  dt { font-weight: 600; } dd { margin: 0; }
+  .meta { color: var(--soft); margin: 0; }
+  .warning { color: var(--red); font-weight: 700; margin: 10px 0 0; }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>DefectDesk</h1>
+  <p>Is the customer's problem a known defect?</p>
+</header>
+<main>
+  <form id="form">
+    <label for="make">Brand</label>
+    <select id="make" required></select>
+    <label for="family">Model</label>
+    <select id="family" required disabled></select>
+    <label for="year">Year</label>
+    <select id="year" required disabled></select>
+    <label for="area">Car area <span class="hint">(optional, but it helps a lot)</span></label>
+    <select id="area"></select>
+    <label for="problem">What does the customer report?</label>
+    <textarea id="problem" rows="6" minlength="10" maxlength="3000" required
+      placeholder="Example: Thumping sound from the rear, and one side of the car sits lower."></textarea>
+    <button id="send">Check the problem</button>
+  </form>
+  <section id="result" aria-live="polite">
+    <p class="empty">Choose the car and describe the problem. The matching recalls will appear here.</p>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const LEVELS = {
+  "strong match": ["strong", "Strong match", "One recall fits the car, the area and the description."],
+  "possible matches": ["possible", "Possible matches", "Several recalls could fit. Please compare them."],
+  "no known recall": ["none", "No known recall", "No recall fits this area. It may be a new problem."],
+};
+
+// Small helper: creates an element. textContent keeps customer text from running as code
+function add(parent, tag, text = "", className = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = className;
+  parent.append(element);
+  return element;
+}
+
+async function ask(address, body) {
+  const options = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+  const answer = await fetch(address, options);
+  if (!answer.ok) throw new Error("The server answered with error " + answer.status);
+  return answer.json();
+}
+
+function fill(select, values, first) {
+  select.replaceChildren(new Option(first, ""), ...values.map((value) => new Option(value, value)));
+  select.disabled = values.length === 0;
+}
+
+function showError(error) {
+  $("result").replaceChildren();
+  add($("result"), "p", "Something went wrong. " + error.message, "empty warning");
+}
+
+$("make").onchange = async () => {
+  fill($("family"), [], "Choose a brand first");
+  fill($("year"), [], "Choose a model first");
+  if ($("make").value) fill($("family"), await ask("/families?" + new URLSearchParams({ make: $("make").value })), "Choose a model");
+};
+
+$("family").onchange = async () => {
+  fill($("year"), [], "Choose a model first");
+  const car = { make: $("make").value, family: $("family").value };
+  if (car.family) fill($("year"), await ask("/years?" + new URLSearchParams(car)), "Choose a year");
+};
+
+$("form").onsubmit = async (event) => {
+  event.preventDefault();
+  const problem = {
+    make: $("make").value, family: $("family").value, year: Number($("year").value),
+    areas: $("area").value ? [$("area").value] : [], problem: $("problem").value,
+  };
+  $("send").disabled = true;
+  $("send").textContent = "Checking …";
+  try {
+    show(await ask("/check", problem), problem);
+  } catch (error) {
+    showError(error);
+  }
+  $("send").disabled = false;
+  $("send").textContent = "Check the problem";
+};
+
+function showRecall(parent, recall, problem, level) {
+  const card = add(parent, "article", "", "recall");
+  add(card, "h3", "Recall " + recall.id);
+  add(card, "p", `Reported ${recall.report_date} · ${recall.affected.toLocaleString("en")} cars${recall.same_area ? " · same area" : ""}`, "meta");
+  if (recall.do_not_drive) add(card, "p", "Official warning: do not drive this car.", "warning");
+  if (recall.park_outside) add(card, "p", "Official warning: park this car outside.", "warning");
+  const list = add(card, "dl");
+  for (const [name, value] of [["Defect", recall.defect], ["Risk", recall.risk], ["Repair", recall.repair]]) {
+    add(list, "dt", name);
+    add(list, "dd", value);
+  }
+  add(card, "button", "This recall fits", "plain").onclick = () => decide(problem, level, "approved", recall.id);
+}
+
+function show(result, problem) {
+  const box = $("result");
+  box.replaceChildren();
+  const [style, title, text] = LEVELS[result.level];
+  const level = add(box, "div", "", "level " + style);
+  add(level, "h2", title);
+  add(level, "p", text);
+
+  // A strong match shows one recall, possible matches show all, the rest can be opened
+  const open = { "strong match": 1, "possible matches": 3, "no known recall": 0 }[result.level];
+  result.recalls.slice(0, open).forEach((recall) => showRecall(box, recall, problem, result.level));
+  const others = result.recalls.slice(open);
+  if (others.length) {
+    const more = add(box, "details");
+    add(more, "summary", `Show ${others.length} other recall${others.length > 1 ? "s" : ""} for this car`);
+    others.forEach((recall) => showRecall(more, recall, problem, result.level));
+  }
+
+  const end = add(box, "div", "", "recall");
+  add(end, "p", "A match does not mean that this exact car is recalled. Check the vehicle number before you promise a repair.");
+  const label = add(end, "label", "Note (optional)");
+  label.htmlFor = "note";
+  const note = add(end, "textarea");
+  note.id = "note";
+  note.rows = 2;
+  add(end, "button", "Nothing fits", "plain").onclick = () => decide(problem, result.level, "nothing fits", null);
+}
+
+async function decide(problem, level, decision, recallId) {
+  try {
+    const saved = await ask("/cases", { ...problem, level, decision, recall_id: recallId, note: $("note").value });
+    $("result").replaceChildren();
+    const box = add($("result"), "div", "", "level strong");
+    add(box, "h2", "Case " + saved.id + " is saved");
+    add(box, "p", recallId ? "Decision: recall " + recallId + " fits." : "Decision: nothing fits.");
+  } catch (error) {
+    showError(error);
+  }
+}
+
+ask("/brands").then((brands) => fill($("make"), brands, "Choose a brand")).catch(showError);
+ask("/areas").then((areas) => fill($("area"), areas, "I don't know")).catch(showError);
+fill($("family"), [], "Choose a brand first");
+fill($("year"), [], "Choose a model first");
+</script>
+</body>
+</html>

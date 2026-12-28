@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 
 from defectdesk.api import app
+from defectdesk.cases import mask
 
 client = TestClient(app)
 GOLF = {"make": "VOLKSWAGEN", "family": "GOLF", "year": 2017}
@@ -48,3 +49,29 @@ def test_unknown_recall():
 def test_similar_complaints():
     result = client.get("/complaints/similar", params={"make": "VOLKSWAGEN", "family": "GOLF", "words": "coil spring"}).json()
     assert result["total"] == 41
+
+
+def test_page():
+    assert "DefectDesk" in client.get("/").text
+
+
+def test_areas():
+    assert "Suspension" in client.get("/areas").json()
+
+
+def test_check_is_sure_with_the_right_area():
+    problem = "Thumping sound from the rear, and one side of the car sits lower."
+    result = client.post("/check", json={**GOLF, "areas": ["Suspension"], "problem": problem}).json()
+    assert result["level"] == "strong match"
+    assert result["recalls"][0]["id"] == "19V188000"
+
+
+def test_case_needs_an_existing_recall():
+    case = {**GOLF, "problem": "Thumping sound from the rear.", "level": "strong match",
+            "decision": "approved", "recall_id": "00V000000"}
+    assert client.post("/cases", json=case).status_code == 422
+
+
+def test_private_details_are_hidden():
+    text = mask("Call +49 5121 883456 or max@example.de, car WVWZZZ1KZAW123456")
+    assert text == "Call [PHONE] or [EMAIL], car [VIN]"

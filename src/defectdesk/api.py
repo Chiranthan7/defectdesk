@@ -1,8 +1,16 @@
 """The REST API: every tool of DefectDesk has its own address."""
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from pathlib import Path
+from typing import Literal
 
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from defectdesk.areas import AREAS
 from defectdesk.cars import list_brands, list_families, list_years
+from defectdesk.cases import save_case
+from defectdesk.check import check_problem
 from defectdesk.db import connect
 from defectdesk.search import hybrid_search
 from defectdesk.tools import read_recall, similar_complaints
@@ -10,10 +18,34 @@ from defectdesk.tools import read_recall, similar_complaints
 app = FastAPI(title="DefectDesk", description="Checks if a customer's car problem is a known defect.")
 
 
+class Problem(BaseModel):
+    """What the employee enters on the page."""
+
+    make: str
+    family: str
+    year: int
+    areas: list[str] = []
+    problem: str = Field(min_length=10, max_length=3000)
+
+
+class Case(Problem):
+    """The decision of the employee."""
+
+    level: str
+    decision: Literal["approved", "nothing fits"]
+    recall_id: str | None = None
+    note: str = Field(default="", max_length=1000)
+
+
 def database():
     """Open a connection for one request and close it afterwards."""
     with connect() as conn:
         yield conn
+
+
+@app.get("/", include_in_schema=False)
+def page():
+    return FileResponse(Path(__file__).with_name("page.html"))
 
 
 @app.get("/brands")
@@ -32,6 +64,28 @@ def families(make: str, conn=Depends(database)) -> list[str]:
 def years(make: str, family: str, conn=Depends(database)) -> list[int]:
     """Third dropdown: the years of one model family."""
     return list_years(conn, make, family)
+
+
+@app.get("/areas")
+def areas() -> list[str]:
+    """Fourth dropdown: the area of the car."""
+    return list(AREAS)
+
+
+@app.post("/check")
+def check(problem: Problem, conn=Depends(database)):
+    """Compare the problem with the official recalls and say how sure we are."""
+    result = check_problem(conn, problem.make, problem.family, problem.year, problem.problem, problem.areas)
+    recalls = [{**read_recall(conn, r["id"]), "same_area": r["same_area"]} for r in result["recalls"]]
+    return {"level": result["level"], "recalls": recalls}
+
+
+@app.post("/cases", status_code=201)
+def cases(case: Case, conn=Depends(database)):
+    """Save the decision of the employee."""
+    if case.decision == "approved" and (not case.recall_id or read_recall(conn, case.recall_id) is None):
+        raise HTTPException(status_code=422, detail="An approved case needs an existing recall.")
+    return {"id": save_case(conn, case.model_dump())}
 
 
 @app.get("/search")
