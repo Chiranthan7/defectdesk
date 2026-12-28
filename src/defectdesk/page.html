@@ -87,7 +87,7 @@ async function ask(address, body) {
 }
 
 function fill(select, values, first) {
-  select.replaceChildren(new Option(first, ""), ...values.map((value) => new Option(value, value)));
+  select.replaceChildren(new Option(first, ""), ...values.map((v) => new Option(v.label ?? v, v.value ?? v)));
   select.disabled = values.length === 0;
 }
 
@@ -96,16 +96,32 @@ function showError(error) {
   add($("result"), "p", "Something went wrong. " + error.message, "empty warning");
 }
 
+// A result belongs to one car. When the car changes, the old result must disappear
+function startAgain() {
+  $("result").replaceChildren();
+  add($("result"), "p", "Choose the car and describe the problem. The matching recalls will appear here.", "empty");
+}
+
+$("year").onchange = startAgain;
+
 $("make").onchange = async () => {
   fill($("family"), [], "Choose a brand first");
   fill($("year"), [], "Choose a model first");
-  if ($("make").value) fill($("family"), await ask("/families?" + new URLSearchParams({ make: $("make").value })), "Choose a model");
+  startAgain();
+  const make = $("make").value;
+  if (!make) return;
+  const families = await ask("/families?" + new URLSearchParams({ make }));
+  // If the employee has already chosen another brand, this answer is too late
+  if ($("make").value === make) fill($("family"), families, "Choose a model");
 };
 
 $("family").onchange = async () => {
   fill($("year"), [], "Choose a model first");
+  startAgain();
   const car = { make: $("make").value, family: $("family").value };
-  if (car.family) fill($("year"), await ask("/years?" + new URLSearchParams(car)), "Choose a year");
+  if (!car.family) return;
+  const years = await ask("/years?" + new URLSearchParams(car));
+  if ($("make").value === car.make && $("family").value === car.family) fill($("year"), years, "Choose a year");
 };
 
 $("form").onsubmit = async (event) => {

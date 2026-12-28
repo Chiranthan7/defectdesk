@@ -13,13 +13,20 @@ GOLF = {"make": "VOLKSWAGEN", "family": "GOLF", "year": 2017}
 def test_brands():
     brands = client.get("/brands").json()
     assert len(brands) == 7
-    assert "BMW" in brands
+    assert {"value": "MERCEDES-BENZ", "label": "Mercedes-Benz"} in brands
 
 
 def test_families_belong_to_the_brand():
     families = client.get("/families", params={"make": "BMW"}).json()
-    assert "3 SERIES" in families
-    assert "GOLF" not in families
+    names = [family["label"] for family in families]
+    assert {"3 Series", "X5", "i4", "iX"} <= set(names)
+    # These are Mercedes models or BMW motorcycles
+    assert not {"C-Class", "GLC", "C 400", "G 310", "R 1200", "S 1000"} & set(names)
+
+
+def test_mercedes_has_proper_names():
+    names = [family["label"] for family in client.get("/families", params={"make": "MERCEDES-BENZ"}).json()]
+    assert {"C-Class", "E-Class", "GLC", "Sprinter"} <= set(names)
 
 
 def test_years():

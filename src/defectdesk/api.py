@@ -20,6 +20,13 @@ from defectdesk.tools import read_recall, similar_complaints
 app = FastAPI(title="DefectDesk", description="Checks if a customer's car problem is a known defect.")
 
 
+class Choice(BaseModel):
+    """One line in a dropdown: the value for the database and the name for people."""
+
+    value: str
+    label: str
+
+
 class Problem(BaseModel):
     """What the employee enters on the page."""
 
@@ -51,13 +58,13 @@ def page():
 
 
 @app.get("/brands")
-def brands(conn=Depends(database)) -> list[str]:
+def brands(conn=Depends(database)) -> list[Choice]:
     """First dropdown."""
     return list_brands(conn)
 
 
 @app.get("/families")
-def families(make: str, conn=Depends(database)) -> list[str]:
+def families(make: str, conn=Depends(database)) -> list[Choice]:
     """Second dropdown: the model families of one brand."""
     return list_families(conn, make)
 
