@@ -1,7 +1,7 @@
 [project]
 name = "defectdesk"
 version = "0.1.0"
-description = "Add your description here"
+description = "Finds known vehicle defects for service teams"
 readme = "README.md"
 authors = [
     { name = "Chiranthan", email = "158605711+Chiranthan7@users.noreply.github.com" }

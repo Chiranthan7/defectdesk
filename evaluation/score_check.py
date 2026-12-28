@@ -16,6 +16,7 @@ with open("data/questions.csv", newline="", encoding="utf-8") as f:
     questions = [q for q in csv.DictReader(f) if q["split"] == SPLIT]
 
 normal = []
+without_area = []
 hidden = Counter()
 with connect() as conn:
     # The first sentence only lists cars, so we compare the last 300 characters
@@ -36,13 +37,19 @@ with connect() as conn:
         found = [same_defect(r["id"], right) for r in result["recalls"]]
         normal.append((result["level"], found[0], any(found)))
 
+        # The same question without the fourth dropdown, to see how much the car area helps
+        plain = [same_defect(r["id"], right) for r in check_problem(conn, *car, q["question"])["recalls"]]
+        without_area.append((plain[0], any(plain)))
+
         # Test 2: hide the right recall. Now "strong match" would be a wrong answer
         twins = [r["id"] for r in result["recalls"] if same_defect(r["id"], right)]
         hidden[check_problem(conn, *car, q["question"], areas, hide=[right, *twins])["level"]] += 1
         if number % 100 == 0:
             print(number, "questions done", flush=True)
 
-print(f"\nAll {len(normal)} questions: first {sum(n[1] for n in normal) / len(normal):.1%}, "
+print(f"\nWithout the car area: first {sum(w[0] for w in without_area) / len(without_area):.1%}, "
+      f"in the top 3 {sum(w[1] for w in without_area) / len(without_area):.1%}")
+print(f"With the car area, {len(normal)} questions: first {sum(n[1] for n in normal) / len(normal):.1%}, "
       f"in the top 3 {sum(n[2] for n in normal) / len(normal):.1%}")
 for level in ("strong match", "possible matches", "no known recall"):
     group = [n for n in normal if n[0] == level]
