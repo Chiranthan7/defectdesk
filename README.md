@@ -4,6 +4,8 @@
 
 DefectDesk helps service teams answer this question. An employee chooses the car, describes the problem, and gets the matching official recall with its repair. A local AI agent explains the result. A person always makes the final decision.
 
+**[Open the interactive Tableau dashboard](https://public.tableau.com/app/profile/chiranthan.gowda/viz/DefectDeskVehiclecomplaints/DefectDeskdashboard)**
+
 ![DefectDesk finds the recall for a broken coil spring](docs/screenshot.png)
 
 ## Why this is useful
@@ -30,6 +32,21 @@ The complete check also uses the car area, such as brakes or steering, and tells
 | Level "no known recall" | 29 | 72.4% | 100.0% |
 
 The second table also counts a second recall with almost the same text as right, so the two tables cannot be compared directly. A fair comparison on the 965 development questions: without the car area 56.3% first and 84.1% in the top 3, with it 68.4% and 94.6%.
+
+## Dashboard: where are problems rising?
+
+[![Tableau dashboard with complaints per month, by car area, and rising problems](docs/dashboard.png)](https://public.tableau.com/app/profile/chiranthan.gowda/viz/DefectDeskVehiclecomplaints/DefectDeskdashboard)
+
+The dashboard shows 34,218 complaints (motorcycles and a few vehicles that are not normal cars are left out). The lower chart compares the last 12 months with the 12 months before. It lists cars where complaints rise by 20 or more and at least half of them have no recall for that car, year and area.
+
+One example is the Volkswagen Tiguan:
+
+| Car area | 12 months before | Last 12 months | Without a recall in this area |
+|---|---|---|---|
+| Electrical system and software | 50 | 150 | 70% |
+| Driver assistance | 27 | 97 | 100% |
+
+This is a hint where to look first, not proof of a defect. More complaints can also mean that more cars were sold.
 
 ## How it works
 
@@ -113,6 +130,9 @@ Then open http://127.0.0.1:8000. The API documentation is at http://127.0.0.1:80
 # Automatic tests
 uv run pytest
 
+# Create the CSV files for the dashboard
+uv run export_dashboard.py
+
 # Repeat the measurements on the development questions
 uv run evaluation/make_questions.py
 uv run evaluation/score_search.py
@@ -125,6 +145,7 @@ uv run evaluation/score_check.py
 prepare_data.py       clean the raw files
 load_data.py          create the tables and load the data
 embed_recalls.py      add a vector to every recall
+export_dashboard.py   write the CSV files for the Tableau dashboard
 sql/tables.sql        the database tables
 src/defectdesk/
   search.py           keyword, vector and hybrid search
