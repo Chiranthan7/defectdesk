@@ -1,6 +1,7 @@
 """Test the full check: how often is it right, and can we trust the level?"""
 
 import csv
+import sys
 from collections import Counter
 from difflib import SequenceMatcher
 
@@ -8,8 +9,11 @@ from defectdesk.areas import areas_of
 from defectdesk.check import check_problem
 from defectdesk.db import connect
 
+# "tune" is for building the project. "final" is the exam: run it only once, at the end
+SPLIT = sys.argv[1] if len(sys.argv) > 1 else "tune"
+
 with open("data/questions.csv", newline="", encoding="utf-8") as f:
-    questions = [q for q in csv.DictReader(f) if q["split"] == "tune"]
+    questions = [q for q in csv.DictReader(f) if q["split"] == SPLIT]
 
 normal = []
 hidden = Counter()
